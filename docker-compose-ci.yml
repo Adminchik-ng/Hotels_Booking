@@ -1,0 +1,40 @@
+services:
+
+  booking_back:
+    container_name: booking_back
+    image: booking-api_image:latest
+#    ports:
+#      - 2564:5000
+    networks:
+      - backendproject_postgres_network
+
+  booking_celery_worker:
+    container_name: booking_celery_worker
+    image: booking-api_image:latest
+    networks:
+      - backendproject_postgres_network
+    command:
+      - celery
+      - -A
+      - src.tasks.celery_app:celery_instance
+      - worker
+      - --loglevel=INFO
+      - --pool=solo
+
+  booking_celery_beat:
+    container_name: booking_celery_beat
+    image: booking-api_image:latest
+    networks:
+      - backendproject_postgres_network
+    command:
+      - celery
+      - -A
+      - src.tasks.celery_app:celery_instance
+      - beat
+      - --loglevel=INFO
+
+networks:
+  backendproject_postgres_network:
+    external: true
+
+

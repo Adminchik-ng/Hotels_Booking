@@ -1,0 +1,40 @@
+stages:
+  - build
+  - lint_format
+  - migrations
+  - test
+  - deploy
+
+build-job:
+  stage: build
+  before_script:
+    - cp ${ENV} .env
+  script:
+    - docker build -t booking-api_image .
+
+lint:
+  stage: lint_format
+  script:
+    - docker run --rm --network backendproject_postgres_network booking-api_image ruff check
+
+format:
+  stage: lint_format
+  script:
+    - docker run --rm --network backendproject_postgres_network booking-api_image ruff format --check
+
+migrations:
+  stage: migrations
+  script:
+    - docker run --rm --network backendproject_postgres_network booking-api_image alembic upgrade head
+
+tests:
+  stage: test
+  script:
+    - docker run --rm --network backendproject_postgres_network booking-api_image pytest -s -v
+
+deploy-job:
+  stage: deploy
+  script:
+    - docker compose -f docker-compose-ci.yml up -d
+    - docker restart nginx_container
+    - docker compose -f docker-compose-ci.yml down -v
