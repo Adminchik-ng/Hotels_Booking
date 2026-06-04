@@ -1,0 +1,2 @@
+celery -A src.tasks.celery_app:celery_instance worker --loglevel=INFO --pool=solo
+celery -A src.tasks.celery_app:celery_instance beat --loglevel=INFO

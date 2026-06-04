@@ -1,0 +1,150 @@
+services:
+  # --- База данных ---
+  postgres:
+    image: postgres:17-alpine
+    container_name: postgres_container
+    environment:
+      POSTGRES_PASSWORD: your_postgres_password
+    ports:
+      - 5432:5432
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - postgres_network
+
+  # --- Redis ---
+  redis:
+    image: redis:7.4-alpine
+    container_name: redis_container
+    ports:
+      - 6379:6379
+    networks:
+      - postgres_network
+
+  # --- FastAPI backend ---
+  booking_back:
+    build: .
+    container_name: booking_back
+    networks:
+      - postgres_network
+    env_file:
+      - .env
+    depends_on:
+      - postgres
+      - redis
+
+
+  # --- Celery worker ---
+  booking_celery_worker:
+    build: .
+    container_name: booking_celery_worker
+    networks:
+      - postgres_network
+    env_file:
+      - .env
+    command:
+      - celery
+      - -A
+      - src.tasks.celery_app:celery_instance
+      - worker
+      - --loglevel=INFO
+      - --pool=solo
+    depends_on:
+      - postgres
+      - redis
+
+  # --- Celery beat ---
+  booking_celery_beat:
+    build: .
+    container_name: booking_celery_beat
+    networks:
+      - postgres_network
+    env_file:
+      - .env
+    command:
+      - celery
+      - -A
+      - src.tasks.celery_app:celery_instance
+      - beat
+      - --loglevel=INFO
+    depends_on:
+      - postgres
+
+  # --- Nginx (reverse proxy) ---
+  nginx:
+    image: nginx:latest
+    container_name: nginx_container
+    ports:
+      - 8080:80
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      - postgres_network
+    depends_on:
+      - booking_back
+
+#  # --- Prometheus ---
+#  prometheus:
+#    image: prom/prometheus:main-distroless
+#    container_name: prometheus_container
+#    ports:
+#      - 9090:9090
+#    volumes:
+#      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+#    networks:
+#      - postgres_network
+#
+#  # --- Grafana
+#  grafana:
+#    image: grafana/grafana:main-ubuntu
+#    container_name: grafana_container
+#    ports:
+#      - 3000:3000
+#    environment:
+#      GF_SECURITY_ADMIN_PASSWORD: admin
+#    volumes:
+#      - grafana-storage:/var/lib/grafana
+#      - ./grafana/datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml
+#    networks:
+#      - postgres_network
+#
+#  # --- Loki ---
+#  loki:
+#    image: grafana/loki:main-4772bfc
+#    container_name: loki_container
+#    ports:
+#      - 3100:3100
+#    command: -config.file=/etc/loki/config.yml
+#    volumes:
+#      - ./loki-config.yml:/etc/loki/config.yml
+#    networks:
+#      - postgres_network
+#
+#  # --- Promtail ---
+#  promtail:
+#    image: grafana/promtail:3.6.10
+#    container_name: promtail_container
+##    ports:
+##      - 9090:9090
+#    volumes:
+#      - /var/run/docker.sock:/var/run/docker.sock:ro
+#      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+#      - ./promtail-config.yaml:/etc/promtail/config.yaml
+#    command: -config.file=/etc/promtail/config.yaml
+#    networks:
+#      - postgres_network
+#    depends_on:
+#      - loki
+
+
+networks:
+  postgres_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  grafana-storage:
+
+
+
+#docker run --rm --network backendproject_postgres_network jordi/ab -n 1000 -c 10 http://booking_back:5000/hotels
